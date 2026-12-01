@@ -256,16 +256,16 @@ jobs:
           ls bootloader* partition* Ardu*.elf Ardu*.bin >> $GITHUB_STEP_SUMMARY
 
       - name: Archive artifacts
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
            name: esp32-binaries -${{matrix.config}}
            path: |
-              /home/runner/work/ardupilot/ardupilot/ArduPlane.${{matrix.config}}.bin
-              /home/runner/work/ardupilot/ardupilot/ArduPlane.${{matrix.config}}.elf
-              /home/runner/work/ardupilot/ardupilot/ArduCopter.${{matrix.config}}.bin
-              /home/runner/work/ardupilot/ardupilot/ArduCopter.${{matrix.config}}.elf
-              /home/runner/work/ardupilot/ardupilot/bootloader.${{matrix.config}}.bin
-              /home/runner/work/ardupilot/ardupilot/partition-table.${{matrix.config}}.bin
+              ArduPlane.${{matrix.config}}.bin
+              ArduPlane.${{matrix.config}}.elf
+              ArduCopter.${{matrix.config}}.bin
+              ArduCopter.${{matrix.config}}.elf
+              bootloader.${{matrix.config}}.bin
+              partition-table.${{matrix.config}}.bin
 
 
            retention-days: 14
