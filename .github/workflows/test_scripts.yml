@@ -24,7 +24,8 @@ jobs:
       # git checkout the PR
       - uses: actions/checkout@v4
         with:
-          submodules: 'recursive'
+          # The two style checks only read files in the main repository.
+          submodules: ${{ (matrix.config == 'python-cleanliness' || matrix.config == 'astyle-cleanliness') && 'false' || 'recursive' }}
       - name: test ${{matrix.config}}
         env:
           CI_BUILD_TARGET: ${{matrix.config}}

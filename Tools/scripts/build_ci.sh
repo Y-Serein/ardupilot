@@ -40,7 +40,7 @@ function install_pymavlink() {
     if [ $pymavlink_installed -eq 0 ]; then
         echo "Installing pymavlink"
         git submodule update --init --recursive --depth 1
-        (cd modules/mavlink/pymavlink && python setup.py build install --user)
+        python -m pip install --user ./modules/mavlink/pymavlink
         pymavlink_installed=1
     fi
 }
@@ -48,15 +48,9 @@ function install_pymavlink() {
 function install_mavproxy() {
     if [ $mavproxy_installed -eq 0 ]; then
         echo "Installing MAVProxy"
-        pushd /tmp
-          git clone https://github.com/ardupilot/MAVProxy --depth 1
-          pushd MAVProxy
-            python setup.py build install --user --force
-          popd
-        popd
+        install_pymavlink
+        python -m pip install --user MAVProxy==1.8.74
         mavproxy_installed=1
-        # now uninstall the version of pymavlink pulled in by MAVProxy deps:
-        python -m pip uninstall -y pymavlink
     fi
 }
 
@@ -69,7 +63,6 @@ function run_autotest() {
     cat /proc/cpuinfo
 
     install_mavproxy
-    install_pymavlink
     unset BUILDROOT
     echo "Running SITL $NAME test"
 
@@ -417,7 +410,6 @@ for t in $CI_BUILD_TARGET; do
     if [ "$t" == "check_autotest_options" ]; then
         echo "Checking autotest options"
         install_mavproxy
-        install_pymavlink
         ./Tools/autotest/autotest.py --help
         ./Tools/autotest/autotest.py --list
         ./Tools/autotest/autotest.py --list-subtests
