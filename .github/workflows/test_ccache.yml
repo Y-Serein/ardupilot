@@ -58,6 +58,7 @@ on:
       - '.github/ISSUE_TEMPLATE/**'
       # Remove change on other workflows
       - '.github/workflows/test_environment.yml'
+      - '.github/workflows/cygwin_build.yml'
 
   pull_request:
     paths-ignore:

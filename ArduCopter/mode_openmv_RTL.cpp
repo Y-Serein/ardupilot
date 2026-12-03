@@ -1,5 +1,6 @@
 #include "Copter.h"
 #include "Parameters.h"
+#include <inttypes.h>
 #include <AP_HAL/Semaphores.h>
 
 #if MODE_OPENMVRTL_ENABLED == ENABLED
@@ -98,14 +99,14 @@ bool ModeOpenmvRTL::return_to_home_start_ys()
     {
         home_loc = _ahrs.get_home();
         home_loc.alt += 50;
-        gcs().send_text(MAV_SEVERITY_INFO, "[Serein_Y] home_loc_cm: x=%d y=%d z=%d\r\n", home_loc.alt, home_loc.lat, home_loc.lng);
+        gcs().send_text(MAV_SEVERITY_INFO, "[Serein_Y] home_loc_cm: x=%" PRId32 " y=%" PRId32 " z=%" PRId32 "\r\n", home_loc.alt, home_loc.lat, home_loc.lng);
         // copter.mode_guided.set_destination(home_loc);
 
         wp_nav->set_wp_destination(path_ys[2], false);
         return wp_nav->reached_wp_destination();
     }
 
-    gcs().send_text(MAV_SEVERITY_CRITICAL, "[Serein_Y] Home not set! Entering RTL, x=%d y=%d z=%d\r\n", home_loc.alt, home_loc.lat, home_loc.lng);
+    gcs().send_text(MAV_SEVERITY_CRITICAL, "[Serein_Y] Home not set! Entering RTL, x=%" PRId32 " y=%" PRId32 " z=%" PRId32 "\r\n", home_loc.alt, home_loc.lat, home_loc.lng);
     copter.set_mode(Mode::Number::RTL, ModeReason::MISSION_END);
     return false;
 }

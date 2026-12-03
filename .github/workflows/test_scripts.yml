@@ -1,6 +1,11 @@
 name: test scripts
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    paths-ignore:
+      - '.github/workflows/cygwin_build.yml'
+  pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{github.workflow}}-${{ github.ref }}

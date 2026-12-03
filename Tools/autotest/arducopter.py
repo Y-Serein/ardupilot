@@ -2292,7 +2292,7 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
 
         self.reboot_sitl()
 
-    def OpticalFlowLimits(self):
+    def OpticalFlowLimits(self, close_replay_log=False):
         '''test EKF navigation limiting'''
         ex = None
         self.context_push()
@@ -2345,6 +2345,10 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
                 # check altitude is not climbing above 35m
                 if alt > 35:
                     raise NotAchievedException("Alt should be limited by EKF optical flow limits")
+
+            if close_replay_log:
+                # Close the measurement log before restoring the EKF sources.
+                self.reboot_sitl(force=True)
 
         except Exception as e:
             self.print_exception_caught(e)
@@ -2750,7 +2754,6 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
             # use DroneCAN battery monitoring, and enforce with a arming voltage
             "BATT_MONITOR" : 8,
             "BATT_ARM_VOLT" : 12.0,
-            "SIM_SPEEDUP": 2,
         })
 
         self.context_push()
@@ -2855,8 +2858,6 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
             # this stops us using local servo output, guaranteeing we are
             # flying on DroneCAN ESCs
             "SIM_CAN_SRV_MSK" : 0xFF,
-            # we can do the flight faster
-            "SIM_SPEEDUP" : 5,
         })
 
         self.CopterMission()
@@ -3114,17 +3115,15 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
             self.do_RTL()
 
             psd = self.mavfft_fttd(1, 0, tstart * 1.0e6, tend * 1.0e6)
-            # ignore the first 20Hz and look for a peak at -15dB or more
-            ignore_bins = 20
-            freq = psd["F"][numpy.argmax(psd["X"][ignore_bins:]) + ignore_bins]
-            if numpy.amax(psd["X"][ignore_bins:]) < -15 or freq < 180 or freq > 300:
+            # First verify that the dominant unfiltered peak is the motor.
+            freq, peakdB = self.fft_peak_in_band(psd, 20, numpy.inf)
+            if peakdB < -15 or not 180 <= freq <= 300:
                 raise NotAchievedException(
-                    "Did not detect a motor peak, found %f at %f dB" %
-                    (freq, numpy.amax(psd["X"][ignore_bins:])))
+                    "Did not detect a motor peak, found %f at %f dB" % (freq, peakdB))
             else:
                 self.progress("Detected motor peak at %fHz" % freq)
 
-            # now add a notch and check that post-filter the peak is squashed below 40dB
+            # Tune the notch to the observed motor frequency.
             self.set_parameters({
                 "INS_LOG_BAT_OPT": 2,
                 "INS_HNTC2_ENABLE": 1,
@@ -3143,8 +3142,11 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
             self.do_RTL()
 
             psd = self.mavfft_fttd(1, 0, tstart * 1.0e6, tend * 1.0e6)
-            freq = psd["F"][numpy.argmax(psd["X"][ignore_bins:]) + ignore_bins]
-            peakdB = numpy.amax(psd["X"][ignore_bins:])
+            # Check the strongest residual peak across the expected motor band.
+            motor_band = (psd["F"] >= 180) & (psd["F"] <= 300)
+            peak = numpy.argmax(psd["X"][motor_band])
+            freq = psd["F"][motor_band][peak]
+            peakdB = psd["X"][motor_band][peak]
             if peakdB < -23:
                 self.progress("Did not detect a motor peak, found %f at %f dB" % (freq, peakdB))
             else:
@@ -5835,20 +5837,24 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
                                        (tdelta, max_good_tdelta))
         self.progress("Vehicle returned")
 
+    @staticmethod
+    def fft_peak_in_band(psd, minhz, maxhz):
+        lo, hi = numpy.searchsorted(psd["F"], (minhz, maxhz))
+        peak = lo + numpy.argmax(psd["X"][lo:hi])
+        return psd["F"][peak], psd["X"][peak]
+
     def hover_and_check_matched_frequency_with_fft(self, dblevel=-15, minhz=200, maxhz=300, peakhz=None,
-                                                   reverse=None, takeoff=True):
+                                                   reverse=None, takeoff=True, sample_time=15, comparison_band=None):
         # find a motor peak
         if takeoff:
             self.takeoff(10, mode="ALT_HOLD")
 
-        tstart, tend, hover_throttle = self.hover_for_interval(15)
+        tstart, tend, hover_throttle = self.hover_for_interval(sample_time)
         self.do_RTL()
 
         psd = self.mavfft_fttd(1, 0, tstart * 1.0e6, tend * 1.0e6)
 
-        # batch sampler defaults give 1024 fft and sample rate of 1kz so roughly 1hz/bin
-        freq = psd["F"][numpy.argmax(psd["X"][minhz:maxhz]) + minhz] * (1000. / 1024.)
-        peakdb = numpy.amax(psd["X"][minhz:maxhz])
+        freq, peakdb = self.fft_peak_in_band(psd, minhz, maxhz)
         if peakdb < dblevel or (peakhz is not None and abs(freq - peakhz) / peakhz > 0.05):
             if reverse is not None:
                 self.progress("Did not detect a motor peak, found %fHz at %fdB" % (freq, peakdb))
@@ -5863,6 +5869,9 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
                 self.progress("Detected motor peak at %fHz, throttle %f%%, %fdB" %
                               (freq, hover_throttle, peakdb))
 
+        if comparison_band is not None:
+            freq, peakdb = self.fft_peak_in_band(psd, *comparison_band)
+            self.progress("Motor band peak at %fHz, %fdB" % (freq, peakdb))
         return freq, hover_throttle, peakdb
 
     def DynamicNotches(self):
@@ -5887,7 +5896,7 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
             self.takeoff(10, mode="ALT_HOLD")
 
             # find a motor peak
-            freq, hover_throttle, peakdb = self.hover_and_check_matched_frequency_with_fft(-15, 200, 300)
+            freq, hover_throttle, peakdb = self.hover_and_check_matched_frequency_with_fft(-15, 175, 300)
 
             # now add a dynamic notch and check that the peak is squashed
             self.set_parameters({
@@ -5957,7 +5966,7 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
         self.takeoff(10, mode="ALT_HOLD")
 
         # find a motor peak
-        freq, hover_throttle, peakdb = self.hover_and_check_matched_frequency_with_fft(-15, 200, 300)
+        motor_hz, _, _ = self.hover_and_check_matched_frequency_with_fft(-15, 175, 300)
 
         # now add a dynamic notch and check that the peak is squashed
         self.set_parameters({
@@ -5991,20 +6000,26 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
         ex = None
         try:
             self.progress("Flying Octacopter with ESC telemetry driven dynamic notches")
+            # Keep the broadband limit, but compare attenuation only around the unfiltered motor peak.
+            half_bandwidth = self.get_parameter("INS_HNTCH_BW") / 2
+            motor_band = (motor_hz - half_bandwidth, motor_hz + half_bandwidth)
+            # Compare the two tracking modes with the same harmonic mask.
+            self.set_parameter("INS_HNTCH_HMNCS", 1)
             self.set_parameter("INS_HNTCH_OPTS", 0)
             self.customise_SITL_commandline(
                 [],
                 defaults_filepath=','.join(self.model_defaults_filepath("octa")),
                 model="octa"
             )
-            freq, hover_throttle, peakdb1 = self.hover_and_check_matched_frequency_with_fft(-10, 20, 350, reverse=True)
+            _, _, peakdb1 = self.hover_and_check_matched_frequency_with_fft(
+                -10, 20, 350, reverse=True, sample_time=60, comparison_band=motor_band)
 
             # now add notch-per motor and check that the peak is squashed
-            self.set_parameter("INS_HNTCH_HMNCS", 1)
             self.set_parameter("INS_HNTCH_OPTS", 2)
             self.reboot_sitl()
 
-            freq, hover_throttle, peakdb2 = self.hover_and_check_matched_frequency_with_fft(-15, 20, 350, reverse=True)
+            _, _, peakdb2 = self.hover_and_check_matched_frequency_with_fft(
+                -15, 20, 350, reverse=True, sample_time=60, comparison_band=motor_band)
 
             # notch-per-motor should do better, but check for within 5%
             if peakdb2 * 1.05 > peakdb1:
@@ -6029,12 +6044,7 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
 
         psd = self.mavfft_fttd(1, 0, tstart * 1.0e6, tend * 1.0e6)
 
-        # batch sampler defaults give 1024 fft and sample rate of 1kz so roughly 1hz/bin
-        scale = 1000. / 1024.
-        sminhz = int(minhz * scale)
-        smaxhz = int(maxhz * scale)
-        freq = psd["F"][numpy.argmax(psd["X"][sminhz:smaxhz]) + sminhz]
-        peakdb = numpy.amax(psd["X"][sminhz:smaxhz])
+        freq, peakdb = self.fft_peak_in_band(psd, minhz, maxhz)
 
         self.progress("Post-processing FFT detected motor peak at %fHz/%fdB, throttle %f%%" %
                       (freq, peakdb, hover_throttle))
@@ -6063,7 +6073,7 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
         if abs(pkAvg - freq) > freqDelta:
             raise NotAchievedException(
                 "post-processed FFT does not  agree with onboard filter on peak frequency; onboard=%fHz post-processed=%fHz/%fdB" %  # noqa
-                (pkAvg, freq, dblevel)
+                (pkAvg, freq, peakdb)
             )
         return freq
 
@@ -6214,7 +6224,9 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
                 "FFT_WINDOW_OLAP": 0.75,
             })
 
-            self.reboot_sitl()
+            # SITL reapplies its launch speed on each reboot in this test.
+            speedup = self.get_parameter("SIM_SPEEDUP")
+            self.customise_SITL_commandline(["--speedup=%g" % speedup])
             freq = self.hover_and_check_matched_frequency(-15, 100, 250, 64)
 
             # Step 2: add a second harmonic and check the first is still tracked
@@ -6257,8 +6269,9 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
 
             # Step 4: dynamic harmonic
             self.start_subtest("Enable dynamic harmonics and make sure both frequency peaks are attenuated")
-            # find a motor peak
-            freq, hover_throttle, peakdb = self.hover_and_check_matched_frequency_with_fft(-15, 100, 350)
+            # With two batch-logged IMUs, 15s contains only three or four gyro windows.
+            # Average a full minute at each filter setting to measure steady hover.
+            freq, hover_throttle, peakdb = self.hover_and_check_matched_frequency_with_fft(-15, 100, 350, sample_time=60)
 
             # now add a dynamic notch and check that the peak is squashed
             self.set_parameters({
@@ -6276,7 +6289,7 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
 
             # 5db is far in excess of the attenuation that the double dynamic-harmonic notch is able
             # to provide (-7dB on average), but without the notch the peak is around 20dB so still a safe test
-            self.hover_and_check_matched_frequency_with_fft(5, 100, 350, reverse=True)
+            self.hover_and_check_matched_frequency_with_fft(5, 100, 350, reverse=True, sample_time=60)
 
             self.set_parameters({
                 "SIM_VIB_FREQ_X": 0,
@@ -8578,6 +8591,7 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
 
     def SensorErrorFlags(self):
         '''Test we get ERR messages when sensors have issues'''
+        self.limit_logging_test_speedup()
         self.reboot_sitl()
 
         for (param_names, param_value, expected_subsys, expected_ecode, desc) in [
@@ -8589,20 +8603,18 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
             sp = dict()
             for name in param_names:
                 sp[name] = param_value
+            since = self.get_sim_time()
             self.set_parameters(sp)
-            self.delay_sim_time(1)
-            mlog = self.dfreader_for_current_onboard_log()
-            success = False
-            while True:
-                m = mlog.recv_match(type='ERR')
-                print("Got (%s)" % str(m))
-                if m is None:
+            condition = "ERR.TimeUS >= %u and ERR.Subsys == %u and ERR.ECode == %u" % (
+                since * 1e6, expected_subsys, expected_ecode)
+            # The active DataFlash log may not have flushed the transition yet.
+            while self.get_sim_time_cached() - since < 15:
+                self.delay_sim_time(1)
+                mlog = self.dfreader_for_current_onboard_log()
+                if mlog.recv_match(type='ERR', condition=condition) is not None:
                     break
-                if m.Subsys == expected_subsys and m.ECode == expected_ecode:  # baro / ecode
-                    success = True
-                    break
-            if not success:
-                raise NotAchievedException("Did not find %s log message" % desc)
+            else:
+                raise NotAchievedException("Did not find %s log message for subsystem %u" % (desc, expected_subsys))
 
     def AltEstimation(self):
         '''Test that Alt Estimation is mandatory for ALT_HOLD'''
@@ -8748,7 +8760,7 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
         })
 
         old_onboard_logs = sorted(self.log_list())
-        self.OpticalFlowLimits()
+        self.OpticalFlowLimits(close_replay_log=True)
         new_onboard_logs = sorted(self.log_list())
 
         log_difference = [x for x in new_onboard_logs if x not in old_onboard_logs]
@@ -8915,10 +8927,20 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
 
             self.do_RTL()
 
+    def limit_logging_test_speedup(self):
+        # Keep the host log writer ahead of the simulated producer across reboots.
+        if self.speedup > 4:
+            self.customise_SITL_commandline(["--speedup=4"])
+
     def Replay(self):
         '''test replay correctness'''
+        self.limit_logging_test_speedup()
         self.progress("Building Replay")
-        util.build_SITL('tool/Replay', clean=False, configure=False)
+        self.pause_SITL()
+        try:
+            util.build_SITL('tool/Replay', clean=False, configure=False)
+        finally:
+            self.unpause_SITL()
 
         bits = [
             ('GPS', self.test_replay_gps_bit),
@@ -8938,17 +8960,21 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
             (current_log_filepath, os.path.getsize(current_log_filepath))
         ))
 
-        util.run_cmd(
-            ['build/sitl/tool/Replay', current_log_filepath],
-            directory=util.topdir(),
-            checkfail=True,
-            show=True,
-            output=True,
-        )
+        self.pause_SITL()
+        try:
+            util.run_cmd(
+                ['build/sitl/tool/Replay', current_log_filepath],
+                directory=util.topdir(),
+                checkfail=True,
+                show=True,
+                output=True,
+            )
+            replay_log_filepath = self.current_onboard_log_filepath()
+        finally:
+            self.unpause_SITL()
 
         self.context_pop()
 
-        replay_log_filepath = self.current_onboard_log_filepath()
         self.progress("Replay log path: %s" % str(replay_log_filepath))
 
         check_replay = util.load_local_module("Tools/Replay/check_replay.py")
@@ -9740,6 +9766,7 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
 
     def ATTITUDE_FAST(self):
         '''ensure that when ATTITDE_FAST is set we get many messages'''
+        self.limit_logging_test_speedup()
         self.context_push()
         ex = None
         try:

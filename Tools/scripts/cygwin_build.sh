@@ -6,7 +6,7 @@
 
 # the script assumes you start in the root of the ardupilot git tree
 
-set -x
+set -ex -o pipefail
 
 # TOOLCHAIN=i686-pc-cygwin
 TOOLCHAIN=x86_64-pc-cygwin
@@ -17,19 +17,19 @@ $GPP_COMPILER -print-sysroot
 SYS_ROOT=$($GPP_COMPILER -print-sysroot)
 echo "SYS_ROOT=$SYS_ROOT"
 
-git config --global --add safe.directory /cygdrive/d/a/ardupilot/ardupilot
+git config --global --add safe.directory "$PWD"
 
 rm -rf artifacts
 mkdir artifacts
 
-(
-    python ./waf --color yes --toolchain $TOOLCHAIN --board sitl configure 2>&1
-    python ./waf plane 2>&1
-    python ./waf copter 2>&1
-    python ./waf heli 2>&1
-    python ./waf rover 2>&1
-    python ./waf sub 2>&1
-) | tee artifacts/build.txt
+run_waf() {
+    python ./waf "$@" 2>&1 | tee -a artifacts/build.txt
+}
+
+run_waf --color yes --toolchain "$TOOLCHAIN" --board sitl configure
+for target in plane copter heli rover sub; do
+    run_waf "$target"
+done
 
 # copy both with exe and without to cope with differences
 # between windows versions in CI

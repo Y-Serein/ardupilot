@@ -76,6 +76,7 @@ on:
       # Remove some directories check
       - '.vscode/**'
       - '.github/ISSUE_TEMPLATE/**'
+      - '.github/workflows/cygwin_build.yml'
 
 
   pull_request:

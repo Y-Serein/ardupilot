@@ -1250,8 +1250,25 @@ const AP_Param::GroupInfo ParametersG2::var_info2[] = {
     AP_GROUPINFO("FS_EKF_FILT", 8, ParametersG2, fs_ekf_filt_hz, FS_EKF_FILT_DEFAULT),
 
     // ID 62 is reserved for the AP_SUBGROUPEXTENSION
+    // @Param: STAR_R_CM
+    // @DisplayName: Star path radius
+    // @Description: Radius used to generate the star path, in centimeters.
+    // @Units: cm
+    // @User: Advanced
     AP_GROUPINFO("STAR_R_CM", 14, ParametersG2, star_radius_cm, 1000.0f),
+
+    // @Param: STAR_YS_CM
+    // @DisplayName: Reserved star parameter
+    // @Description: Reserved value in centimeters. The current flight modes do not use this parameter.
+    // @Units: cm
+    // @User: Advanced
     AP_GROUPINFO("STAR_YS_CM", 12, ParametersG2, star_ys_cm, 1000.0f),
+
+    // @Param: ZE_STAR_ALT_CM
+    // @DisplayName: OpenMV RTL path scale
+    // @Description: Length in centimeters used to scale the OpenMV RTL path offsets.
+    // @Units: cm
+    // @User: Advanced
     AP_GROUPINFO("ZE_STAR_ALT_CM", 10, ParametersG2, ze_star_alt_cm, 100.0f),
 
 
