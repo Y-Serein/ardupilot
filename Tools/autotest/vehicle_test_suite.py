@@ -4298,8 +4298,9 @@ class TestSuite(ABC):
             filename = "MAVProxy-downloaded-net-log-%s.BIN" % name
 
             mavproxy = self.start_mavproxy(master=e, options=['--source-system=123'])
+            # Wait for discovery on the endpoint issuing the log request.
+            mavproxy.expect("Detected vehicle %u:1 on link 0" % self.sysid_thismav())
             self.mavproxy_load_module(mavproxy, 'log')
-            self.wait_heartbeat()
             mavproxy.send("log list\n")
             mavproxy.expect("numLogs")
             # ensure the full list of logs has come out
@@ -4342,8 +4343,9 @@ class TestSuite(ABC):
             filename = "MAVProxy-downloaded-net-log-%s.BIN" % name
 
             mavproxy = self.start_mavproxy(master=e, options=['--source-system=123'])
+            # Wait for discovery on the endpoint issuing the log request.
+            mavproxy.expect("Detected vehicle %u:1 on link 0" % self.sysid_thismav())
             self.mavproxy_load_module(mavproxy, 'log')
-            self.wait_heartbeat()
             mavproxy.send("log list\n")
             mavproxy.expect("numLogs")
             # ensure the full list of logs has come out

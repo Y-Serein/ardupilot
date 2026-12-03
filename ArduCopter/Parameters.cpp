@@ -1250,8 +1250,25 @@ const AP_Param::GroupInfo ParametersG2::var_info2[] = {
     AP_GROUPINFO("FS_EKF_FILT", 8, ParametersG2, fs_ekf_filt_hz, FS_EKF_FILT_DEFAULT),
 
     // ID 62 is reserved for the AP_SUBGROUPEXTENSION
+    // @Param: STAR_R_CM
+    // @DisplayName: Star path radius
+    // @Description: Radius used to generate the star path.
+    // @Units: cm
+    // @User: Advanced
     AP_GROUPINFO("STAR_R_CM", 10, ParametersG2, star_radius_cm, 1000.0f),
+
+    // @Param: STAR_YS_CM
+    // @DisplayName: Reserved star parameter
+    // @Description: Reserved value for the star path.
+    // @Units: cm
+    // @User: Advanced
     AP_GROUPINFO("STAR_YS_CM", 12, ParametersG2, star_ys_cm, 1000.0f),
+
+    // @Param: OPENMV_RTL_YS
+    // @DisplayName: Reserved OpenMV RTL parameter
+    // @Description: Reserved value for OpenMV RTL.
+    // @Units: cm
+    // @User: Advanced
     AP_GROUPINFO("OPENMV_RTL_YS", 14, ParametersG2, openmv_rtl_cm, 1000.0f),
 
 

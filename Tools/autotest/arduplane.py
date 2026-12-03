@@ -5372,7 +5372,8 @@ class AutoTestPlane(vehicle_test_suite.TestSuite):
             self.VectorNavEAHRS,
             self.MicroStrainEAHRS5,
             self.MicroStrainEAHRS7,
-            self.InertialLabsEAHRS,
+            # Let the external AHRS thread keep up with simulated time.
+            Test(self.InertialLabsEAHRS, speedup=4),
             self.Deadreckoning,
             self.DeadreckoningNoAirSpeed,
             self.EKFlaneswitch,

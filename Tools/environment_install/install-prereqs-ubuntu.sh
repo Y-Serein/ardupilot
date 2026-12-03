@@ -155,6 +155,11 @@ BASE_PKGS="build-essential ccache g++ gawk git make wget valgrind screen"
 PYTHON_PKGS="future lxml pymavlink pyserial MAVProxy pexpect geocoder empy==3.3.4 ptyprocess dronecan"
 PYTHON_PKGS="$PYTHON_PKGS flake8 junitparser"
 
+# Buster's Python 3.7 can install this fastcrc wheel without a newer Rust build backend.
+if [[ $RELEASE_CODENAME == buster ]]; then
+    PYTHON_PKGS="$PYTHON_PKGS fastcrc==0.3.2"
+fi
+
 # add some Python packages required for commonly-used MAVProxy modules and hex file generation:
 if [[ $SKIP_AP_EXT_ENV -ne 1 ]]; then
     PYTHON_PKGS="$PYTHON_PKGS pygame intelhex"
@@ -374,10 +379,10 @@ fi
 if [ ${RELEASE_CODENAME} == 'lunar' ] ||
    [ ${RELEASE_CODENAME} == 'mantic' ]; then
     # must do this ahead of wxPython pip3 run :-/
-    $PIP install $PIP_USER_ARGUMENT -U attrdict3
+    "$PYTHON_V" -m pip install $PIP_USER_ARGUMENT -U attrdict3
 fi
 
-$PIP install $PIP_USER_ARGUMENT -U $PYTHON_PKGS
+"$PYTHON_V" -m pip install $PIP_USER_ARGUMENT -U $PYTHON_PKGS
 
 if [[ -z "${DO_AP_STM_ENV}" ]] && maybe_prompt_user "Install ArduPilot STM32 toolchain [N/y]?" ; then
     DO_AP_STM_ENV=1

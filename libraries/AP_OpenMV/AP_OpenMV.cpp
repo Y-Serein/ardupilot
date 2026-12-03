@@ -28,8 +28,11 @@
 
 extern const AP_HAL::HAL& hal;
 
+AP_OpenMV *AP_OpenMV::singleton;
+
 AP_OpenMV::AP_OpenMV(void)
 {
+   singleton = this;
    _port = NULL;
    _step = 0;
 }

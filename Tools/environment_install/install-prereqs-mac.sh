@@ -109,7 +109,7 @@ brew update
 brew install --force --overwrite gawk curl coreutils wget
 
 PIP=pip
-if maybe_prompt_user "Install python using pyenv [N/y]?" ; then
+if [[ ${SKIP_AP_PYENV:-0} != 1 ]] && maybe_prompt_user "Install python using pyenv [N/y]?" ; then
     echo "Checking pyenv..."
     {
         $(which -s pyenv)

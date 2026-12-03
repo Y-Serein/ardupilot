@@ -68,6 +68,7 @@ on:
       - '.github/ISSUE_TEMPLATE/**'
       # Remove change on other workflows
       - '.github/workflows/test_environment.yml'
+      - '.github/workflows/cygwin_build.yml'
 
   pull_request:
     paths-ignore:
@@ -194,17 +195,6 @@ jobs:
           sudo update-alternatives --install /usr/bin/python python /usr/bin/python3.11 11
           update-alternatives --query python
 
-          rm -rf /usr/local/bin/cmake
-          sudo apt-get remove --purge --auto-remove cmake
-          sudo apt-get update && \
-          sudo apt-get install -y software-properties-common lsb-release && \
-          sudo apt-get clean all
-          wget -O - https://apt.kitware.com/keys/kitware-archive-latest.asc 2>/dev/null | gpg --dearmor - | sudo tee /etc/apt/trusted.gpg.d/kitware.gpg >/dev/null
-          sudo apt-add-repository "deb https://apt.kitware.com/ubuntu/ $(lsb_release -cs) main"
-          sudo apt-get update
-          sudo apt-get install cmake
-
-
           git submodule update --init --recursive --depth=1
           ./Tools/scripts/esp32_get_idf.sh
 
@@ -229,8 +219,12 @@ jobs:
           ./install.sh
           source ./export.sh
           cd ../..
-          python -m pip install --progress-bar off future lxml pymavlink MAVProxy pexpect flake8 geocoder empy==3.3.4 dronecan
-          which cmake
+          python -m pip install --progress-bar off -r "$IDF_PATH/requirements.txt" future lxml pymavlink MAVProxy pexpect flake8 geocoder empy==3.3.4 dronecan
+          # ESP-IDF 4.4 needs CMake 3.x. Select the Jammy package ahead of runner tools.
+          mkdir -p "$RUNNER_TEMP/idf-cmake"
+          ln -sf /usr/bin/cmake "$RUNNER_TEMP/idf-cmake/cmake"
+          export PATH="$RUNNER_TEMP/idf-cmake:$PATH"
+          cmake --version
           ./waf configure --board ${{matrix.config}} 
           echo './waf configure --board ${{matrix.config}}' >> $GITHUB_STEP_SUMMARY  
           echo "### Build Plane ${{matrix.config}} :rocket:" >> $GITHUB_STEP_SUMMARY
@@ -256,16 +250,16 @@ jobs:
           ls bootloader* partition* Ardu*.elf Ardu*.bin >> $GITHUB_STEP_SUMMARY
 
       - name: Archive artifacts
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
            name: esp32-binaries -${{matrix.config}}
            path: |
-              /home/runner/work/ardupilot/ardupilot/ArduPlane.${{matrix.config}}.bin
-              /home/runner/work/ardupilot/ardupilot/ArduPlane.${{matrix.config}}.elf
-              /home/runner/work/ardupilot/ardupilot/ArduCopter.${{matrix.config}}.bin
-              /home/runner/work/ardupilot/ardupilot/ArduCopter.${{matrix.config}}.elf
-              /home/runner/work/ardupilot/ardupilot/bootloader.${{matrix.config}}.bin
-              /home/runner/work/ardupilot/ardupilot/partition-table.${{matrix.config}}.bin
+              ArduPlane.${{matrix.config}}.bin
+              ArduPlane.${{matrix.config}}.elf
+              ArduCopter.${{matrix.config}}.bin
+              ArduCopter.${{matrix.config}}.elf
+              bootloader.${{matrix.config}}.bin
+              partition-table.${{matrix.config}}.bin
 
 
            retention-days: 14

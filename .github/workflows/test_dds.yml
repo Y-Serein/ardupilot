@@ -65,6 +65,7 @@ on:
       - '.github/ISSUE_TEMPLATE/**'
       # Remove change on other workflows
       - '.github/workflows/test_environment.yml'
+      - '.github/workflows/cygwin_build.yml'
 
   pull_request:
     paths-ignore:
@@ -162,7 +163,7 @@ jobs:
           NOW=$(date -u +"%F-%T")
           echo "timestamp=${NOW}" >> $GITHUB_OUTPUT
       - name: ccache cache files
-        uses: actions/cache@v3
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.ccache
           key: ${{github.workflow}}-ccache-${{ matrix.config }}-${{steps.ccache_cache_timestamp.outputs.timestamp}}
@@ -180,7 +181,7 @@ jobs:
           Tools/scripts/build_ci.sh
 
       - name: Archive buildlog artifacts
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
            name: fail-${{matrix.config}}

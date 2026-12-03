@@ -48,18 +48,36 @@ jobs:
           TZ: Europe/Paris
         shell: 'script -q -e -c "bash {0}"'
         run: |
+          set -e
           case ${{matrix.os}} in
           *"ubuntu"*)
-          apt-get update && apt-get install --no-install-recommends -qy \
+          case ${{matrix.name}} in
+            lunar|mantic)
+              for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+                [ -f "$source" ] || continue
+                sed -i -E 's#https?://([[:alnum:].-]+\.)?(archive|security)\.ubuntu\.com/ubuntu/?#http://old-releases.ubuntu.com/ubuntu/#g' "$source"
+              done
+              ;;
+          esac
+          apt-get update
+          apt-get install --no-install-recommends -qy \
           lsb-release \
           sudo \
           git \
           software-properties-common
-          add-apt-repository ppa:git-core/ppa -y
-          apt-get update && apt-get install --no-install-recommends -qy git
           ;;
           *"debian"*)
-          apt-get update && apt-get install --no-install-recommends -qy \
+          release='${{matrix.name}}'
+          case "$release" in
+            buster|bullseye)
+              security_suite="$release-security"
+              if [ "$release" = buster ]; then security_suite=buster/updates; fi
+              printf 'deb http://archive.debian.org/debian %s main\ndeb http://archive.debian.org/debian-security %s main\n' \
+                "$release" "$security_suite" > /etc/apt/sources.list
+              ;;
+          esac
+          apt-get update
+          apt-get install --no-install-recommends -qy \
           lsb-release \
           sudo \
           git \
